@@ -398,3 +398,66 @@ The developer executed the verification commands locally, inspected terminal out
 See the Phase 5 screenshots in the evidence/ directory.
 
 
+
+
+## Phase 6 — Streamlit Interface and End-to-End Verification
+
+### Objective
+Implement an interactive enterprise operations interface for the autonomous
+MCP agent, including dynamic tool discovery, structured tool-call inspection,
+execution telemetry, and adversarial security testing.
+
+### AI-Assisted Development
+- Implemented a Streamlit interface with three functional tabs:
+  - Operator Console
+  - MCP Inspector
+  - Security Workbench
+- Implemented dynamic MCP tool discovery and schema inspection.
+- Added structured visualization of tool arguments, server responses,
+  tool-call IDs, iteration counts, and execution latency.
+- Added direct MCP security probes to test server-side protections
+  independently of LLM refusals.
+- Improved agent instructions for database schema interpretation,
+  exact SKU preservation, and evidence-based responses.
+- Improved Markdown rendering and execution status reporting.
+
+### Issues Identified and Resolved
+- Live weather API requests initially timed out. The agent handled
+  these failures gracefully without fabricating weather information.
+- Subsequent live weather integration tests completed successfully.
+- The LLM occasionally generated incorrect SQL by confusing SKU
+  values with numeric product identifiers.
+- Schema guidance and explicit verification instructions improved
+  query accuracy.
+- Execution status terminology was revised to distinguish agent
+  completion from individual tool success.
+
+### Verification Results
+- Dynamic MCP tool discovery: PASS (3 tools discovered).
+- Enterprise multi-tool orchestration: PASS.
+- Order #4492 quantity: 20 units.
+- Seattle inventory for SKU-90210: 85 units.
+- Order value: $5,000.
+- Shipping insurance at 3.5%: $175.00.
+- Live weather integration: PASS.
+- Structured tool-call inspection: PASS.
+- SQL stacked-statement injection rejection: PASS.
+- Math sandbox injection rejection: PASS.
+- Post-attack database recovery: PASS (85 units preserved).
+- Post-attack mathematical tool recovery: PASS (25 * 4 = 100).
+
+### Limitations
+- External weather API availability is network-dependent.
+- LLM-generated SQL may require explicit schema guidance.
+- Successful agent completion does not guarantee that every
+  individual tool call succeeded.
+- Minor mathematical notation rendering inconsistencies remain.
+- Security probes verify the tested attack scenarios rather than
+  establishing comprehensive security guarantees.
+
+### Evidence
+Phase 6 screenshots are stored in the evidence/ directory and
+document successful orchestration, controlled failures, security
+probe rejection, and post-attack recovery.
+
+
