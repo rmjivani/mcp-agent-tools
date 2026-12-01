@@ -1,10 +1,26 @@
+import asyncio
 import json
+import math
+import unicodedata
+from datetime import datetime
 
 import httpx
 
 
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
+
+MAX_CITY_LENGTH = 100
+MAX_TEXT_LENGTH = 150
+REQUEST_TIMEOUT_SECONDS = 10
+TOTAL_TIMEOUT_SECONDS = 45
+MAX_RETRIES = 2
+RETRY_DELAY_SECONDS = 0.5
+
+RETRYABLE_STATUS_CODES = {
+    429, 500, 502, 503, 504
+}
+
 
 
 def describe_weather(code: int) -> str:
@@ -44,8 +60,143 @@ def describe_weather(code: int) -> str:
     return descriptions.get(code, "Unknown conditions")
 
 
+def error_response(message: str) -> str:
+    """Return a safe, structured error response."""
+    return json.dumps({
+        "success": False,
+        "error": message,
+    })
+
+
+def normalize_city(city: str) -> str:
+    """Validate and normalize an untrusted city name."""
+    if not isinstance(city, str):
+        raise ValueError("City must be a string.")
+
+    if len(city) > MAX_CITY_LENGTH:
+        raise ValueError("City name length limit exceeded.")
+
+    if any(
+        unicodedata.category(char).startswith("C")
+        for char in city
+    ):
+        raise ValueError("City contains prohibited characters.")
+
+    city = unicodedata.normalize("NFKC", city)
+    city = " ".join(city.split())
+
+    if not city or len(city) > MAX_CITY_LENGTH:
+        raise ValueError("Invalid city name length.")
+
+    if not all(
+        char.isalnum() or char in " -'’.,"
+        or unicodedata.category(char).startswith("M")
+        for char in city
+    ):
+        raise ValueError("City contains prohibited characters.")
+
+    if not any(char.isalpha() for char in city):
+        raise ValueError("City must contain letters.")
+
+    return city
+
+
+def validate_number(
+    value,
+    minimum: float,
+    maximum: float,
+) -> float:
+    """Validate an external numeric value."""
+    if type(value) not in (int, float):
+        raise ValueError("Invalid numeric value.")
+
+    if not minimum <= value <= maximum:
+        raise ValueError("Numeric value outside permitted range.")
+
+    if not math.isfinite(value):
+        raise ValueError("Non-finite numeric value.")
+
+    return float(value)
+
+
+def sanitize_text(value: str) -> str:
+    """Restrict external text to expected display characters."""
+    if not isinstance(value, str):
+        raise ValueError("Invalid external text.")
+
+    if len(value) > MAX_TEXT_LENGTH:
+        raise ValueError("External text length limit exceeded.")
+
+    value = unicodedata.normalize("NFKC", value)
+
+    if len(value) > MAX_TEXT_LENGTH:
+        raise ValueError("External text length limit exceeded.")
+
+    if not all(
+        char.isalnum() or char in " -'’.,()"
+        or unicodedata.category(char).startswith("M")
+        for char in value
+    ):
+        raise ValueError("Invalid external text characters.")
+
+    return " ".join(value.split())
+
+
+async def request_with_retry(
+    client: httpx.AsyncClient,
+    url: str,
+    params: dict,
+) -> dict:
+    """Execute a bounded HTTP request with retry handling."""
+    for attempt in range(MAX_RETRIES + 1):
+        delay = RETRY_DELAY_SECONDS * (2 ** attempt)
+
+        try:
+            response = await client.get(url, params=params)
+
+            if (
+                response.status_code in RETRYABLE_STATUS_CODES
+                and attempt < MAX_RETRIES
+            ):
+                retry_after = response.headers.get("Retry-After")
+
+                if retry_after is not None:
+                    try:
+                        requested_delay = float(retry_after)
+                    except ValueError:
+                        response.raise_for_status()
+
+                    if (
+                        not math.isfinite(requested_delay)
+                        or not 0 <= requested_delay <= 5
+                    ):
+                        response.raise_for_status()
+
+                    delay = max(delay, requested_delay)
+
+                await asyncio.sleep(delay)
+                continue
+
+            response.raise_for_status()
+
+            data = response.json()
+
+            if not isinstance(data, dict):
+                raise ValueError("Invalid API response structure.")
+
+            return data
+
+        except (httpx.TimeoutException, httpx.NetworkError):
+            if attempt == MAX_RETRIES:
+                raise
+
+            await asyncio.sleep(delay)
+
+    raise RuntimeError("Weather request failed.")
+
+
 async def get_current_weather(city: str) -> str:
-    """Retrieve current weather conditions for a city.
+    """Retrieve validated current weather conditions for a city.
 
     Args:
         city: Name of the city, such as Seattle or Portland.
@@ -53,86 +204,149 @@ async def get_current_weather(city: str) -> str:
     Returns:
         A JSON string containing current weather data or an error.
     """
+    try:
+        city = normalize_city(city)
+    except ValueError as exc:
+        return error_response(str(exc))
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with asyncio.timeout(TOTAL_TIMEOUT_SECONDS):
+            async with httpx.AsyncClient(
+                timeout=REQUEST_TIMEOUT_SECONDS,
+                follow_redirects=False,
+            ) as client:
 
-            # Convert city name into geographic coordinates.
-            geo_response = await client.get(
-                GEOCODING_URL,
-                params={
-                    "name": city,
-                    "count": 1,
-                    "language": "en",
-                    "format": "json",
-                },
-            )
+                # Resolve the validated city name.
+                geo_data = await request_with_retry(
+                    client,
+                    GEOCODING_URL,
+                    {
+                        "name": city,
+                        "count": 1,
+                        "language": "en",
+                        "format": "json",
+                    },
+                )
 
-            geo_response.raise_for_status()
-            geo_data = geo_response.json()
+                locations = geo_data.get("results", [])
 
-            locations = geo_data.get("results", [])
+                if not isinstance(locations, list):
+                    raise ValueError("Invalid location data.")
 
-            if not locations:
+                if not locations:
+                    return error_response("City not found.")
+
+                location = locations[0]
+
+                if not isinstance(location, dict):
+                    raise ValueError("Invalid location structure.")
+
+                # Validate coordinates before the forecast request.
+                latitude = validate_number(
+                    location["latitude"], -90, 90
+                )
+                longitude = validate_number(
+                    location["longitude"], -180, 180
+                )
+
+                city_name = sanitize_text(location["name"])
+                region = sanitize_text(location.get("admin1", ""))
+                country = sanitize_text(location.get("country", ""))
+
+                if not city_name:
+                    raise ValueError("Invalid location name.")
+
+                # Retrieve current weather conditions.
+                weather_data = await request_with_retry(
+                    client,
+                    WEATHER_URL,
+                    {
+                        "latitude": latitude,
+                        "longitude": longitude,
+                        "current": (
+                            "temperature_2m,"
+                            "weather_code,"
+                            "precipitation,"
+                            "wind_speed_10m"
+                        ),
+                        "temperature_unit": "fahrenheit",
+                        "wind_speed_unit": "mph",
+                        "precipitation_unit": "inch",
+                        "timezone": "auto",
+                    },
+                )
+
+                current = weather_data["current"]
+
+                if not isinstance(current, dict):
+                    raise ValueError("Invalid weather data.")
+
+                # Validate external numerical values.
+                temperature = validate_number(
+                    current["temperature_2m"], -150, 160
+                )
+                precipitation = validate_number(
+                    current["precipitation"], 0, 100
+                )
+                wind_speed = validate_number(
+                    current["wind_speed_10m"], 0, 500
+                )
+
+                weather_code = current["weather_code"]
+
+                if (
+                    type(weather_code) is not int
+                    or not 0 <= weather_code <= 99
+                ):
+                    raise ValueError("Invalid weather code.")
+
+                # Validate and normalize the observation timestamp.
+                observation_time = current["time"]
+
+                if (
+                    not isinstance(observation_time, str)
+                    or len(observation_time) > 40
+                ):
+                    raise ValueError("Invalid observation time.")
+
+                observation_time = datetime.fromisoformat(
+                    observation_time
+                ).isoformat()
+
                 return json.dumps({
-                    "success": False,
-                    "error": "City not found."
-                })
+                    "success": True,
+                    "city": city_name,
+                    "region": region,
+                    "country": country,
+                    "temperature_f": temperature,
+                    "conditions": describe_weather(weather_code),
+                    "precipitation_inches": precipitation,
+                    "wind_speed_mph": wind_speed,
+                    "observation_time": observation_time,
+                }, allow_nan=False)
 
-            location = locations[0]
+    except (TimeoutError, httpx.TimeoutException):
+        return error_response(
+            "Weather API request timed out."
+        )
 
-            # Retrieve current weather using the coordinates.
-            weather_response = await client.get(
-                WEATHER_URL,
-                params={
-                    "latitude": location["latitude"],
-                    "longitude": location["longitude"],
-                    "current": (
-                        "temperature_2m,"
-                        "weather_code,"
-                        "precipitation,"
-                        "wind_speed_10m"
-                    ),
-                    "temperature_unit": "fahrenheit",
-                    "wind_speed_unit": "mph",
-                    "precipitation_unit": "inch",
-                    "timezone": "auto",
-                },
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 429:
+            return error_response(
+                "Weather service rate limit exceeded."
             )
 
-            weather_response.raise_for_status()
-            weather_data = weather_response.json()
-
-            current = weather_data["current"]
-
-            return json.dumps({
-                "success": True,
-                "city": location["name"],
-                "region": location.get("admin1", ""),
-                "country": location.get("country", ""),
-                "temperature_f": current["temperature_2m"],
-                "conditions": describe_weather(
-                    current["weather_code"]
-                ),
-                "precipitation_inches": current["precipitation"],
-                "wind_speed_mph": current["wind_speed_10m"],
-                "observation_time": current["time"],
-            })
-
-    except httpx.TimeoutException:
-        return json.dumps({
-            "success": False,
-            "error": "Weather API request timed out."
-        })
+        return error_response(
+            "Weather service is unavailable."
+        )
 
     except httpx.HTTPError:
-        return json.dumps({
-            "success": False,
-            "error": "Weather service is unavailable."
-        })
+        return error_response(
+            "Weather service is unavailable."
+        )
 
-    except (KeyError, TypeError, ValueError):
-        return json.dumps({
-            "success": False,
-            "error": "Invalid weather API response."
-        })
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return error_response(
+            "Invalid weather API response."
+        )
+

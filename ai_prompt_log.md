@@ -261,3 +261,62 @@ cases but do not constitute an exhaustive security audit.
 The integer-size resource test specifically verified
 preemptive rejection of an oversized power result.
 
+
+
+
+## Step 4C — Weather Tool Hardening
+
+### Objective
+Improve the security, reliability, and resilience of the
+external weather API integration.
+
+### AI-Assisted Development
+Used ChatGPT to audit the baseline weather tool, identify
+security and reliability gaps, implement defensive controls,
+and develop verification tests.
+
+### Baseline Findings
+The original weather tool sent unnecessary HTTP requests
+for empty, whitespace-only, oversized, and malformed city
+inputs.
+
+Baseline validation tests passed: 1/5.
+
+### Improvements Implemented
+- City input validation and normalization.
+- Maximum city input length of 100 characters.
+- Maximum external text length of 150 characters.
+- Rejection of prohibited control characters.
+- Request timeout of 10 seconds.
+- Total execution timeout of 45 seconds.
+- Maximum of two retries with exponential backoff.
+- Retry handling for HTTP 429, 500, 502, 503, and 504.
+- External API response validation.
+- Structured error responses.
+
+### Verification Results
+- Security and functional tests: 6/6 passed.
+- Retry and failure-handling tests: 8/8 passed.
+- Total timeout enforcement: 1/1 passed.
+- Live API connectivity: 1/1 passed.
+- Total: 16/16 passed.
+
+The timeout test used a temporary two-second limit and
+a simulated ten-second API delay. The operation terminated
+after 2.00 seconds.
+
+The live Open-Meteo API returned valid Seattle weather
+data in 1.12 seconds without mocked responses.
+
+### Reflection
+Input validation prevents unnecessary external requests,
+while bounded retries and execution timeouts improve
+reliability without allowing indefinite execution.
+Mocked tests provided controlled verification of failure
+scenarios, while live API testing confirmed real-world
+connectivity.
+
+These tests demonstrate the implemented controls but do
+not guarantee protection against every possible failure
+or vulnerability.
+
