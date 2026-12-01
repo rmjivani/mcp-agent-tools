@@ -320,3 +320,81 @@ These tests demonstrate the implemented controls but do
 not guarantee protection against every possible failure
 or vulnerability.
 
+
+
+
+## Phase 5: MCP Client and Autonomous Agent Hardening
+
+### AI Assistance Summary
+
+AI assistance was used to audit the baseline MCP client and autonomous agent, identify reliability and security weaknesses, implement defensive controls, and develop verification tests.
+
+### MCP Client Improvements
+
+- Configured a 15-second MCP session read timeout.
+- Configured a 60-second tool execution timeout.
+- Preserved dynamic tool discovery and schema conversion.
+- Added handling for MCP protocol errors.
+- Added handling for empty and whitespace-only tool responses.
+- Added graceful handling of timeouts and unexpected execution failures.
+- Verified successful MCP session cleanup.
+
+### Autonomous Agent Improvements
+
+- Enforced a maximum of 5 agent iterations.
+- Enforced a maximum of 10 tool calls.
+- Limited user prompts to 10,000 characters.
+- Limited tool arguments to 10,000 characters.
+- Configured a 30-second LLM request timeout.
+- Enforced a 180-second overall agent timeout.
+- Added user prompt and iteration limit validation.
+- Restricted tool execution to permitted, discovered tools.
+- Rejected malformed JSON and invalid argument structures.
+- Added graceful handling of LLM and MCP failures.
+- Preserved execution traces, tool call identifiers, and latency measurements.
+
+### Verification Results
+
+| Test | Result |
+|---|---|
+| MCP connection and dynamic tool discovery | PASS |
+| MCP client failure handling | 5/5 PASS |
+| MCP client timeout enforcement | PASS |
+| Agent input validation | 9/9 PASS |
+| Agent iteration limit enforcement | PASS |
+| Agent tool call limit enforcement | PASS |
+| Agent tool request validation | 6/6 PASS |
+| Agent failure handling | 4/4 PASS |
+| Agent overall timeout enforcement | PASS |
+| Live end-to-end agent verification | PASS |
+
+### Testing Observations and Corrections
+
+- The agent correctly rejected a batch of tool calls that would have exceeded the configured tool call budget. Of 12 requested calls, 8 were executed and 4 were blocked.
+- The initial tool call limit test contained an incorrect error-message assertion. The test was corrected without modifying the agent implementation.
+- The initial live end-to-end test used exact floating-point equality. The mathematical tool returned 175.00000000000003 instead of 175.0 due to normal floating-point representation.
+- The numerical assertion was corrected using math.isclose() with relative and absolute tolerances of 1e-9.
+- The corrected live test passed without requiring changes to the application code.
+
+### Live End-to-End Verification
+
+- User request: Calculate 3.5 percent of 5000 using the mathematical calculation tool.
+- Tool selected: calculate_expression
+- Expression: 5000 * 0.035
+- Expected result: 175
+- Agent iterations: 2
+- Tool calls: 1
+- Tool execution latency: 4.84 ms
+- Total execution latency: 2701.95 ms
+- Mocked responses: No
+- Final verification: PASS
+
+### Human Verification
+
+The developer executed the verification commands locally, inspected terminal outputs, confirmed the test results, and captured screenshot evidence. Temporary test configurations did not alter production timeout settings.
+
+### Evidence
+
+See the Phase 5 screenshots in the evidence/ directory.
+
+
