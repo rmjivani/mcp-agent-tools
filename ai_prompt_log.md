@@ -203,4 +203,61 @@ the tested scenarios but does not establish complete security.
 
 
 
+## Step 4B — Mathematical Expression Security Hardening
+
+### Objective
+Harden the mathematical expression evaluator against unsafe
+operations, invalid numeric values, and resource exhaustion.
+
+### Baseline Findings
+The original AST-based evaluator passed 10 of 14 tests.
+Four weaknesses were identified:
+
+- Non-finite numeric inputs were accepted.
+- Non-finite calculation results were accepted.
+- Excessively large exponents were accepted.
+- Oversized mathematical expressions were accepted.
+
+### AI-Assisted Changes
+ChatGPT assisted in strengthening the existing AST-based
+evaluator while preserving its approved arithmetic operators,
+mathematical functions, and constants.
+
+The following security controls were implemented:
+
+- Maximum expression length: 500 characters.
+- Maximum AST node count: 100.
+- Maximum AST depth: 25.
+- Maximum exponent magnitude: 100.
+- Maximum integer size: 1024 bits.
+- Validation of real and finite numeric values.
+- Preemptive rejection of oversized power results.
+- Rejection of unauthorized functions and AST nodes.
+- Structured JSON error responses.
+
+### Human Verification
+The implementation was tested locally using the VS Code
+terminal and the project's uv-managed Python environment.
+
+Results:
+
+- Baseline tests before hardening: 10/14 passed.
+- Security and functional tests after hardening: 14/14 passed.
+- Additional resource limit tests: 6/6 passed.
+- Total post-hardening tests: 20/20 passed.
+
+The tests confirmed that legitimate mathematical operations
+remain functional and that the tested unsafe expressions
+are rejected.
+
+### Evidence
+- evidence/04B_Math_Baseline_Security_Audit.png
+- evidence/04B_Math_Hardening_Security_and_Functional_Tests_Passed.png
+- evidence/04B_Math_Resource_Limit_Tests_Passed.png
+
+### Limitations
+The tests demonstrate enforcement for the selected test
+cases but do not constitute an exhaustive security audit.
+The integer-size resource test specifically verified
+preemptive rejection of an oversized power result.
 

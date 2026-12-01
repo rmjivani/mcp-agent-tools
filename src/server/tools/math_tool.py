@@ -4,6 +4,14 @@ import math
 import operator
 
 
+# Security and resource limits
+MAX_EXPRESSION_LENGTH = 500
+MAX_AST_NODES = 100
+MAX_AST_DEPTH = 25
+MAX_EXPONENT = 100
+MAX_INTEGER_BITS = 1024
+
+
 # Supported arithmetic operators
 OPERATORS = {
     ast.Add: operator.add,
@@ -40,6 +48,43 @@ CONSTANTS = {
 }
 
 
+def validate_number(value):
+    """Reject unsupported or excessively large numeric values."""
+
+    if type(value) not in (int, float):
+        raise ValueError("Only real numeric values are permitted.")
+
+    if isinstance(value, int):
+        if value.bit_length() > MAX_INTEGER_BITS:
+            raise ValueError("Integer size limit exceeded.")
+
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("Non-finite numbers are not permitted.")
+
+    return value
+
+
+def validate_ast(tree: ast.AST) -> None:
+    """Enforce AST complexity and depth limits."""
+
+    node_count = 0
+    stack = [(tree, 1)]
+
+    while stack:
+        node, depth = stack.pop()
+        node_count += 1
+
+        if node_count > MAX_AST_NODES:
+            raise ValueError("Expression complexity limit exceeded.")
+
+        if depth > MAX_AST_DEPTH:
+            raise ValueError("Expression depth limit exceeded.")
+
+        for child in ast.iter_child_nodes(node):
+            stack.append((child, depth + 1))
+
+
 def evaluate_node(node: ast.AST):
     """Recursively evaluate an approved AST node."""
 
@@ -47,10 +92,7 @@ def evaluate_node(node: ast.AST):
         return evaluate_node(node.body)
 
     if isinstance(node, ast.Constant):
-        if type(node.value) in (int, float):
-            return node.value
-
-        raise ValueError("Only numeric constants are allowed.")
+        return validate_number(node.value)
 
     if isinstance(node, ast.BinOp):
         operation = OPERATORS.get(type(node.op))
@@ -61,7 +103,21 @@ def evaluate_node(node: ast.AST):
         left = evaluate_node(node.left)
         right = evaluate_node(node.right)
 
-        return operation(left, right)
+        if isinstance(node.op, ast.Pow):
+            if abs(right) > MAX_EXPONENT:
+                raise ValueError("Exponent limit exceeded.")
+
+            if (
+                isinstance(left, int)
+                and isinstance(right, int)
+                and right > 0
+                and abs(left) > 1
+                and (left.bit_length() - 1) * right
+                >= MAX_INTEGER_BITS
+            ):
+                raise ValueError("Power result size limit exceeded.")
+
+        return validate_number(operation(left, right))
 
     if isinstance(node, ast.UnaryOp):
         operation = OPERATORS.get(type(node.op))
@@ -69,11 +125,13 @@ def evaluate_node(node: ast.AST):
         if operation is None:
             raise ValueError("Unsupported unary operator.")
 
-        return operation(evaluate_node(node.operand))
+        return validate_number(
+            operation(evaluate_node(node.operand))
+        )
 
     if isinstance(node, ast.Name):
         if node.id in CONSTANTS:
-            return CONSTANTS[node.id]
+            return validate_number(CONSTANTS[node.id])
 
         raise ValueError("Unsupported constant.")
 
@@ -93,38 +151,54 @@ def evaluate_node(node: ast.AST):
             evaluate_node(arg) for arg in node.args
         ]
 
-        return function(*arguments)
+        return validate_number(function(*arguments))
 
     raise ValueError("Unsupported expression.")
 
 
 async def calculate_expression(expression: str) -> str:
-    """Safely evaluate a mathematical expression.
+    """Safely evaluate a bounded mathematical expression.
 
     Supports arithmetic, parentheses, mathematical
     constants, and approved mathematical functions.
 
     Args:
         expression: A mathematical expression,
-                    such as "5000 * 0.035".
+            such as "5000 * 0.035".
 
     Returns:
         A JSON string containing the result or an error.
     """
 
     try:
+        expression = expression.strip()
+
+        if not expression:
+            raise ValueError("Expression cannot be empty.")
+
+        if len(expression) > MAX_EXPRESSION_LENGTH:
+            raise ValueError("Expression length limit exceeded.")
+
         tree = ast.parse(expression, mode="eval")
-        result = evaluate_node(tree)
+
+        validate_ast(tree)
+
+        result = validate_number(evaluate_node(tree))
 
         return json.dumps({
             "success": True,
             "expression": expression,
-            "result": result
+            "result": result,
+        }, allow_nan=False)
+
+    except ValueError as exc:
+        return json.dumps({
+            "success": False,
+            "error": str(exc),
         })
 
     except (
         SyntaxError,
-        ValueError,
         TypeError,
         ZeroDivisionError,
         OverflowError,
@@ -132,5 +206,5 @@ async def calculate_expression(expression: str) -> str:
     ):
         return json.dumps({
             "success": False,
-            "error": "Invalid or unsupported mathematical expression."
+            "error": "Invalid or unsupported mathematical expression.",
         })
