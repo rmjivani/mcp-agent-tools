@@ -461,3 +461,40 @@ document successful orchestration, controlled failures, security
 probe rejection, and post-attack recovery.
 
 
+
+
+## Phase 7 — Automated Testing and Regression Verification
+
+### AI Assistance Requested
+- Develop automated tests for SQL, mathematical, and weather tool functionality.
+- Develop adversarial security tests to verify input validation, unauthorized operation rejection, resource limits, and post-attack recovery.
+- Develop MCP client integration tests using actual stdio transport.
+- Configure pytest and pytest-asyncio for repeatable asynchronous testing.
+- Execute and verify the complete regression test suite.
+
+### Implementation and Verification
+- Implemented 11 server tool functionality tests in `tests/test_server_tools.py`.
+- Implemented 27 adversarial security and recovery tests in `tests/test_security.py`.
+- Implemented 11 MCP client integration tests in `tests/test_mcp_client.py`.
+- Verified dynamic tool discovery, OpenAI-compatible schema conversion, connection lifecycle management, dependent tool execution, controlled error handling, and post-attack recovery.
+- Used mocked external weather responses for deterministic automated functionality testing while retaining separate evidence of successful live weather integration.
+- Executed each test suite individually before running the complete regression suite.
+
+### Results
+- Server tool functionality: 11/11 passed.
+- Adversarial security: 27/27 passed.
+- MCP client integration: 11/11 passed.
+- Complete regression suite: 49/49 passed in 3.84 seconds.
+- Overall pass rate: 100%.
+
+### Design Decisions and Limitations
+- MCP integration tests use actual client-server communication through stdio rather than a mocked MCP server.
+- Live LLM and external weather API requests are excluded from the automated regression suite to avoid nondeterministic behavior, network dependencies, and unnecessary API costs.
+- Successful security tests demonstrate protection against the tested adversarial inputs but do not establish immunity against every possible attack.
+
+### Evidence
+- `evidence/07_Pytest_Complete_Regression_All_49_Passed.png`
+- `evidence/07_Pytest_Security_All_Passed.png`
+- `evidence/07_Pytest_MCP_Client_Integration_All_Passed.png`
+- Individual server tool functionality test evidence.
+
