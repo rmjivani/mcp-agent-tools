@@ -1,7 +1,7 @@
 [project]
 name = "mcp-agent-tools"
 version = "0.1.0"
-description = "Add your description here"
+description = "A secure enterprise operations assistant featuring autonomous LLM tool orchestration, Model Context Protocol integration, and zero-trust execution boundaries."
 readme = "README.md"
 authors = [
     { name = "rmjivani", email = "rizwan.jivani@seattlecolleges.edu" }
