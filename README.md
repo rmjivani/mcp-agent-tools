@@ -25,7 +25,9 @@ Rather than relying on the language model's internal knowledge for operational d
 - Interactive Streamlit operations dashboard
 - MCP tool inspection and execution telemetry
 - Adversarial security testing workbench
-- Automated regression test suite with 49 passing tests
+- Automated regression test suite with 50 passing tests
+- Reproducible Docker deployment with Docker Compose
+- Verified execution across local macOS and containerized Linux environments
 
 ## 2. System Architecture
 
@@ -103,16 +105,21 @@ sequenceDiagram
 | Web interface | Streamlit |
 | Automated testing | pytest / pytest-asyncio |
 | Version control | Git |
+| Containerization | Docker |
+| Container orchestration | Docker Compose |
 
 ## 4. Repository Structure
 
 ```text
 mcp-agent-tools/
+├── .dockerignore
 ├── .env.example
 ├── .gitignore
 ├── .python-version
+├── Dockerfile
 ├── README.md
 ├── ai_prompt_log.md
+├── compose.yaml
 ├── pyproject.toml
 ├── uv.lock
 ├── data/
@@ -141,20 +148,33 @@ mcp-agent-tools/
     ├── __init__.py
     ├── test_server_tools.py
     ├── test_security.py
-    └── test_mcp_client.py
+    ├── test_mcp_client.py
+    └── test_agent_loop.py
 ```
 
 ## 5. Installation and Configuration
 
 ### Prerequisites
 
-- Python 3.11 or later
-- uv package manager
+Common requirements:
+
 - Git
 - An OpenAI API key
 - Internet connectivity for live LLM and weather requests
 
-### Install Dependencies
+For local execution:
+
+- Python 3.11 or later
+- uv package manager
+
+For containerized execution:
+
+- Docker Engine or Docker Desktop
+- Docker Compose with support for the `docker compose` command
+
+A separate host Python or uv installation is not required when running the application through Docker.
+
+### Install Dependencies (Local Execution)
 
 From the repository root:
 
@@ -181,7 +201,7 @@ Open-Meteo does not require an API key for this implementation.
 
 The `.env` file is excluded from version control. API credentials must never be committed to the repository.
 
-### Initialize the Database
+### Initialize the Database (Optional, Local Execution)
 
 The repository includes a pre-seeded SQLite database.
 
@@ -228,6 +248,73 @@ The standalone server communicates through stdio rather than exposing a browser-
 ```bash
 uv run pytest -v
 ```
+
+### Run with Docker Compose
+
+Docker provides a reproducible alternative to local execution.
+The container uses Python 3.11-slim, uv 0.13.10, and the locked
+dependencies defined in `uv.lock`.
+
+Ensure Docker is running and the local `.env` file has been
+configured as described in Section 5.
+
+Build the image and start the application:
+
+```bash
+docker compose up --build -d
+```
+
+Open the containerized dashboard:
+
+```text
+http://localhost:8502
+```
+
+The container exposes Streamlit on internal port 8501,
+mapped to localhost port 8502 on the host. This allows
+the local and containerized applications to run independently.
+
+Check the container status:
+
+```bash
+docker compose ps
+```
+
+Verify application health:
+
+```bash
+curl -fsS http://localhost:8502/_stcore/health
+```
+
+The expected response is `ok`.
+
+Inspect application logs:
+
+```bash
+docker compose logs --tail=50
+```
+
+Execute the complete automated regression suite inside the container:
+
+```bash
+docker compose exec -T mcp-agent-tools python -m pytest -v
+```
+
+Stop and remove the container and its Compose network:
+
+```bash
+docker compose down
+```
+
+Restart the application using the existing image:
+
+```bash
+docker compose up -d
+```
+
+The MCP server runs as a child process inside the container
+and communicates with the MCP host client through stdio.
+No separate MCP server container is required.
 
 ## 7. MCP Tool Registry
 
@@ -395,6 +482,22 @@ Security controls are enforced independently of the language model. A model's wi
 - LLM and MCP request timeouts
 - Total agent execution timeout
 - Controlled handling of operational failures
+- Schema-aware SQL generation guidance
+- Explicit distinction between product identifiers and SKUs
+- Exact SKU and warehouse matching for inventory verification
+- Explicit disclosure of missing or unverified information
+
+### Container Security
+
+- Application execution under a non-root user (`appuser`)
+- Loopback-only host port binding
+- Dependency installation using the locked dependency file
+- Runtime environment configuration for API credentials
+- Docker build-context exclusions through `.dockerignore`
+- Container health monitoring
+
+Containerization provides an additional isolation boundary
+but does not replace application-level security controls.
 
 ### Execution Boundaries
 
@@ -560,14 +663,15 @@ These results demonstrate that the tested inventory record remained intact and b
 
 ## 13. Automated QA and Regression Testing
 
-The automated test suite contains 49 tests covering server tool functionality, security controls, and MCP client integration.
+The automated test suite contains 50 tests covering server tool functionality, security controls, MCP client integration, and autonomous agent orchestration.
 
 | Test module | Tests | Result |
 |---|---:|---|
 | test_server_tools.py | 11 | Passed |
 | test_security.py | 27 | Passed |
 | test_mcp_client.py | 11 | Passed |
-| Total | 49 | All passed |
+| test_agent_loop.py | 1 | Passed |
+| Total | 50 | All passed |
 
 ### Server Tool Tests
 
@@ -609,17 +713,34 @@ Coverage includes:
 - Unknown tool handling
 - Disconnected client handling
 
+### Autonomous Agent Integration Test
+
+Coverage includes:
+
+- Autonomous tool selection and execution
+- Multi-step agent orchestration
+- Structured tool response propagation
+- Dependent mathematical execution using retrieved database values
+- Final response generation after tool execution
+
 ### Recorded Regression Results
 
-```text
-49 passed in 3.84s
-```
+The complete regression suite was verified in both local macOS
+and containerized Linux environments following the final SQL
+prompt refinement.
+
+| Environment | Python | Tests passed | Execution time | Exit code |
+|---|---|---:|---:|---:|
+| Local macOS | 3.11.18 | 50/50 | 5.27 seconds | 0 |
+| Docker Linux | 3.11.18 | 50/50 | 15.22 seconds | 0 |
 
 Execution times vary depending on the environment.
 
-![Complete automated regression suite](evidence/07_Pytest_Complete_Regression_All_49_Passed.png)
+![Local regression verification](evidence/09_SQL_Prompt_Refinement_Local_Regression_Passed.png)
 
-Run the complete suite:
+![Docker regression verification](evidence/09_Docker_SQL_Prompt_Refinement_Regression_Passed.png)
+
+Run the complete local suite:
 
 ```bash
 uv run pytest -v
@@ -631,6 +752,13 @@ Run individual test modules:
 uv run pytest tests/test_server_tools.py -v
 uv run pytest tests/test_security.py -v
 uv run pytest tests/test_mcp_client.py -v
+uv run pytest tests/test_agent_loop.py -v
+```
+
+Run the complete suite inside the running Docker container:
+
+```bash
+docker compose exec -T mcp-agent-tools python -m pytest -v
 ```
 
 ## 14. AI-Assisted Development and Human Verification
@@ -648,12 +776,33 @@ Key audit areas included:
 - Agent iteration and tool execution boundaries
 - Structured error handling
 - Adversarial testing and post-attack recovery
+- Autonomous agent orchestration and dependent tool execution
+- Docker configuration and container security
+- Cross-environment regression verification
+- Schema-aware SQL prompt refinement
+- End-to-end verification of exact SKU and warehouse matching
 
 The detailed development history, AI prompts, audit findings, remediation decisions, and verification results are documented in:
 
 [AI Prompt and Audit Log](ai_prompt_log.md)
 
 Additional implementation and testing evidence is available in the [evidence directory](evidence/).
+
+The final implementation was manually verified in both local macOS
+and containerized Linux environments. Verification included autonomous
+multi-tool execution, dynamic tool discovery, structured MCP responses,
+adversarial input rejection, post-attack recovery, container health,
+and successful execution of all 50 automated regression tests.
+
+During Docker validation, a semantic SQL generation issue was identified
+in which the language model could confuse a product SKU with an internal
+product identifier. The agent instructions were refined to provide
+schema-aware guidance and require exact SKU and warehouse matching.
+
+The corrected behavior was verified through live tool execution and
+cross-environment regression testing. This refinement improves query
+reliability but does not guarantee that every model-generated SQL query
+will be semantically correct.
 
 ## 15. Known Limitations
 
@@ -663,6 +812,11 @@ Additional implementation and testing evidence is available in the [evidence dir
 - The LLM may generate semantically incorrect but syntactically valid SQL queries. Empty or unsuccessful results must not be interpreted as verified inventory shortages.
 - Floating-point arithmetic can produce minor representation artifacts. Currency results are presented using appropriate decimal formatting.
 - The SQLite dataset is fictional and intended for demonstration.
+- Schema-aware prompt guidance reduces SQL generation errors but does not eliminate them.
+- Containerization improves deployment reproducibility but does not guarantee complete security isolation.
+- Docker deployment requires a compatible Docker environment and sufficient host resources.
+- Cross-environment verification was performed on local macOS and containerized Linux; other host platforms have not been independently verified.
+- Automated regression tests validate defined scenarios but do not establish exhaustive security or functional correctness.
 - The application is a local educational prototype rather than a production-certified enterprise system.
 
 ## 16. References
@@ -677,6 +831,8 @@ Additional implementation and testing evidence is available in the [evidence dir
 - Streamlit: https://docs.streamlit.io/
 - pytest: https://docs.pytest.org/
 - uv: https://docs.astral.sh/uv/
+- Docker: https://docs.docker.com/
+- Docker Compose: https://docs.docker.com/compose/
 
 ---
 
