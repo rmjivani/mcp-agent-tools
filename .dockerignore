@@ -1,0 +1,50 @@
+
+# Credentials and environment variables
+.env
+.env.*
+!.env.example
+
+# Local Python environments
+.venv/
+venv/
+
+# Python-generated files
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pyd
+**/*.egg-info/
+
+# Testing and development caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Git metadata
+.git/
+.gitignore
+
+# IDE and editor settings
+.vscode/
+.idea/
+
+# macOS metadata
+**/.DS_Store
+
+# Build artifacts
+build/
+dist/
+
+# Documentation and submission evidence
+evidence/
+ai_prompt_log.md
+
+# Local database temporary files
+**/*.db-wal
+**/*.db-shm
+**/*.db-journal
+
+# Streamlit credentials
+.streamlit/secrets.toml

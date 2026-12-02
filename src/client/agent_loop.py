@@ -38,9 +38,22 @@ information before performing dependent calculations.
 
 Use read-only SQL SELECT queries.
 
+Database relationship rules:
+- products.product_id is a numeric product identifier.
+- products.sku is a distinct alphanumeric product identifier.
+- orders.product_id references products.product_id.
+- inventory.product_id references products.product_id.
+- Never compare a SKU string directly against product_id.
+- For inventory lookups by SKU, join inventory and products
+  using product_id, then filter by products.sku and
+  inventory.warehouse_city.
+- When verifying order fulfillment, confirm that the order
+  and inventory records refer to the same product.
+
 Preserve exact identifiers from the user request and verified records,
 including prefixes, punctuation, leading zeros, and case. For example,
 a SKU such as SKU-12345 must not be shortened to 12345.
+
 If a database query returns zero rows unexpectedly, review its filters,
 identifiers, and available schema. If useful, retry with a corrected
 read-only query within the existing execution limits. Do not repeat an

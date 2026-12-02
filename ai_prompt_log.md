@@ -707,3 +707,177 @@ probe rejection, and post-attack recovery.
 - `evidence/07_Pytest_MCP_Client_Integration_All_Passed.png`
 - Individual server tool functionality test evidence.
 
+
+
+
+## Phase 8 — Docker Deployment and Cross-Environment Verification
+
+### Objective
+
+Package the enterprise operations assistant in a reproducible Docker
+environment and verify that the application, MCP server, autonomous
+agent, and security controls function correctly outside the local
+macOS development environment.
+
+### AI Assistance Requested
+
+- Develop a Dockerfile and Docker Compose configuration.
+- Configure reproducible dependency installation using uv and uv.lock.
+- Exclude unnecessary files and sensitive local configuration from
+  the Docker build context.
+- Configure non-root container execution and application health checks.
+- Investigate inconsistent LLM-generated SQL during containerized
+  end-to-end testing.
+- Verify application functionality and security in both environments.
+
+### Containerization and Security Decisions
+
+- Used Python 3.11-slim as the container base image.
+- Used uv for locked dependency installation.
+- Configured the application to run as a non-root user named appuser.
+- Configured Docker Compose to expose the application through
+  localhost:8502, avoiding conflicts with the local Streamlit instance.
+- Retained the MCP stdio client-server architecture within the container.
+- Preserved the existing application-level security controls.
+- Configured a health check to verify Streamlit service availability.
+
+### Issues Identified During Docker Validation
+
+During initial containerized end-to-end testing, the LLM demonstrated
+inconsistent SQL generation when interpreting the relationship between
+the external SKU and the internal numeric product identifier.
+
+The issue concerned model-generated query semantics rather than a
+failure of the Docker runtime or MCP transport.
+
+A corrective follow-up request explicitly instructed the agent to join
+the inventory and products tables using product_id and filter by the
+exact SKU and warehouse city.
+
+The corrected execution returned:
+
+- SKU: SKU-90210.
+- Warehouse: Seattle.
+- Available inventory: 85 units.
+- Required order quantity: 20 units.
+- Fulfillment assessment: sufficient inventory.
+
+### AI-Assisted Remediation
+
+- Refined agent instructions to reinforce the distinction between
+  external SKU values and internal product identifiers.
+- Reinforced exact SKU matching and evidence-based verification.
+- Rebuilt the Docker image and recreated the application container.
+- Repeated the enterprise multi-tool demonstration.
+- Inspected the actual MCP tool arguments and structured responses
+  rather than relying exclusively on the final LLM-generated answer.
+
+### Final Containerized End-to-End Verification
+
+- Docker image build: PASS.
+- Docker Compose container startup: PASS.
+- Application health check: PASS.
+- Non-root execution as appuser: PASS.
+- Streamlit interface accessibility: PASS.
+- Dynamic MCP tool discovery: PASS (3 tools).
+- SQL order verification: PASS.
+- SQL inventory verification: PASS.
+- Live weather retrieval: PASS.
+- Dependent mathematical calculation: PASS.
+- SQL injection rejection: PASS.
+- Mathematical sandbox injection rejection: PASS.
+- Post-attack database recovery: PASS.
+- Post-attack mathematical tool recovery: PASS.
+
+The successful enterprise demonstration returned:
+
+- Order ID: 4492.
+- Required quantity: 20 units.
+- Available Seattle inventory: 85 units.
+- Order value: $5,000.
+- Shipping insurance at 3.5%: $175.00.
+
+### Expanded Automated Regression Suite
+
+Added an autonomous agent orchestration test in
+`tests/test_agent_loop.py` to verify dependent tool execution across
+multiple agent iterations.
+
+The test supplements the existing server functionality, adversarial
+security, and MCP client integration tests.
+
+| Test category | Passed | Total |
+|---|---:|---:|
+| Server tool functionality | 11 | 11 |
+| Adversarial security and recovery | 27 | 27 |
+| MCP client integration | 11 | 11 |
+| Autonomous agent orchestration | 1 | 1 |
+| Total | 50 | 50 |
+
+### Final Cross-Environment Regression Results
+
+| Environment | Result | Duration | Exit code |
+|---|---|---:|---:|
+| Local macOS | 50/50 passed | 5.27 seconds | 0 |
+| Docker Linux | 50/50 passed | 15.22 seconds | 0 |
+
+Both environments achieved a 100% automated regression test pass rate.
+
+### Human Verification
+
+The developer manually executed Docker build, startup, health check,
+runtime identity, and regression test commands.
+
+The developer also inspected the containerized Streamlit interface,
+verified discovered tool schemas, reviewed MCP tool-call arguments
+and responses, executed adversarial security probes, and confirmed
+successful post-attack recovery.
+
+Screenshot evidence was captured to document these verification
+activities.
+
+### Design Decisions and Limitations
+
+- Docker improves deployment reproducibility but does not guarantee
+  identical LLM-generated queries across separate executions.
+- External weather API availability remains network-dependent.
+- Current weather information alone does not establish comprehensive
+  transportation or road safety.
+- Floating-point arithmetic may introduce minor representation
+  differences, such as 175.00000000000003 instead of 175.0.
+- Automated regression tests verify the implemented test scenarios
+  rather than guaranteeing the absence of all possible defects.
+- Security relies on server-side validation and resource restrictions,
+  not solely on LLM instructions or containerization.
+
+### Evidence
+
+The evidence/ directory contains screenshots documenting:
+
+- Docker installation verification.
+- Successful Docker image builds.
+- Container startup and application health checks.
+- Non-root container execution.
+- Containerized Streamlit interface.
+- Dynamic MCP tool discovery.
+- Successful enterprise multi-tool orchestration.
+- Structured MCP tool arguments and responses.
+- SQL query correction and recovery.
+- Adversarial security probe rejection.
+- Post-attack recovery.
+- Complete local and Docker regression test results.
+
+### Reflection
+
+AI assistance accelerated implementation, debugging, documentation,
+and test development. However, the inconsistent SQL generation
+demonstrated why AI-generated behavior must be independently verified.
+
+The developer reviewed actual tool arguments, corrected query
+assumptions, refined agent instructions, and repeated verification
+before accepting the implementation.
+
+The final application demonstrated successful autonomous tool
+orchestration, controlled failure handling, tested security
+boundaries, and reproducible execution across local and
+containerized environments.
